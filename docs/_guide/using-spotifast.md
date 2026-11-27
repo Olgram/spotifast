@@ -856,10 +856,11 @@ The expand button in the lyrics panel or at the right of the player bar, or
 window has no room for the player bar's button. Press **F** or **Esc**, or
 choose the shrink button, to return to your previous window size. Full-screen lyrics
 scroll smoothly and highlight the playing line automatically. Scrolling by
-hand pauses following; choose **Follow** to resume. Since 0.11.0, a wide
-window shows the song's cover beside the lyrics, the two centred together,
-and a song without words, such as an instrumental, shows just its cover in
-the middle of the screen.
+hand pauses following and **Follow** resumes it. On wide screens, large
+album art sits beside the lyrics against a backdrop drawn from the cover.
+The current line stays near the middle of the lyrics pane, with a white
+highlight and an accent bar. Songs without lyrics show their cover in the
+middle of the screen.
 
 Press **V** in full screen lyrics, or click anywhere that isn't a line of
 lyrics or a control, to put MilkDrop behind the words instead of the cover's

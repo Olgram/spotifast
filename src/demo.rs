@@ -9309,8 +9309,6 @@ mod tests {
         app.lyrics_fullscreen = Some(false);
         app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
         app.lyrics_following = false;
-        // Light differs from the dark palette this view is always drawn in.
-        let accent = crate::theme::Palette::light().accent;
         ctx.set_theme(egui::Theme::Light);
         let mut sizes = Vec::new();
         let mut sung = None;
@@ -9351,7 +9349,7 @@ mod tests {
         }
         app.backend.shutdown();
         assert_eq!(sizes[0], sizes[1], "highlighting must not rewrap a line");
-        assert_eq!(sung, Some(accent), "the sung line takes the theme's accent");
+        assert_eq!(sung, Some(egui::Color32::WHITE), "the sung line is white");
     }
 
     #[test]

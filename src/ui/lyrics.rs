@@ -16,12 +16,18 @@ const LINE_GAP: f32 = 10.0;
 const SUNG_LINE_AT: f32 = 0.2;
 
 /// How much bigger the line being sung is in full screen.
-const SUNG_LINE_GROWTH: f32 = 1.15;
+const SUNG_LINE_GROWTH: f32 = 1.12;
+const FULLSCREEN_SUNG_LINE_AT: f32 = 0.46;
+const FULLSCREEN_LYRIC_GUTTER: f32 = 22.0;
 
-/// Scrolls so the middle of `line` sits `SUNG_LINE_AT` of the way down the
-/// visible lyrics.
-fn show_sung_line(ui: &egui::Ui, line: Rect, animation: Option<egui::style::ScrollAnimation>) {
-    let above = (ui.clip_rect().height() * SUNG_LINE_AT - line.height() / 2.0).max(0.0);
+/// Scrolls so the middle of the sung line sits at a fraction of the visible lyrics.
+fn show_sung_line(
+    ui: &egui::Ui,
+    line: Rect,
+    anchor: f32,
+    animation: Option<egui::style::ScrollAnimation>,
+) {
+    let above = (ui.clip_rect().height() * anchor - line.height() / 2.0).max(0.0);
     let target = Rect::from_min_max(pos2(line.left(), line.top() - above), line.max);
     match animation {
         Some(animation) => ui.scroll_to_rect_animation(target, Some(Align::Min), animation),
@@ -280,7 +286,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                     app.lyrics_following = true;
                 }
                 if is_active && follow {
-                    show_sung_line(ui, rect, None);
+                    show_sung_line(ui, rect, SUNG_LINE_AT, None);
                 }
                 ui.add_space(LINE_GAP);
             }
@@ -350,7 +356,7 @@ pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The widest the lyrics get beside the cover, so lines stay easy to read.
-const LYRICS_BESIDE_WIDTH: f32 = 640.0;
+const LYRICS_BESIDE_WIDTH: f32 = 920.0;
 
 /// The narrowest window that shows the cover beside the lyrics; narrower
 /// ones keep a single column with a small cover in the heading.
@@ -376,7 +382,7 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
     let words = matches!(&app.lyrics, Loadable::Loaded(Some(lyrics)) if !lyrics.instrumental);
     // The queue docks right while its flag is on, in both arrangements.
     // Without it the room below is untouched, preserving the stock layout.
-    let gap = 64.0;
+    let gap = (outer.width() * 0.055).clamp(32.0, 116.0);
     let queue_width = if app.show_queue_panel {
         // Shared with the side panel's persisted width; the column's drag
         // strip below writes the same field.
@@ -420,9 +426,7 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
             fullscreen_contents(app, &mut content);
         } else {
             // The cover and the lyrics are one group, centred in the window.
-            let side = (below.width() * 0.38)
-                .min(below.height() - 90.0)
-                .clamp(200.0, 520.0);
+            let side = fullscreen_cover_side(below.size());
             let lyrics_width = (below.width() - side - gap).min(LYRICS_BESIDE_WIDTH);
             let left = below.center().x - (side + gap + lyrics_width) / 2.0;
             let column = Rect::from_min_size(
@@ -516,7 +520,7 @@ fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
     };
     let side = column.width();
     let cover = Rect::from_min_size(column.min, vec2(side, side));
-    let radius = 10.0;
+    let radius = 18.0;
     ui.painter().add(
         egui::epaint::Shadow {
             offset: [0, 18],
@@ -537,7 +541,7 @@ fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
     );
     let art = now.art_url.is_some() || now.art_small.is_some();
     cover_opens_immersive(app, ui, cover, art);
-    let words = Rect::from_min_max(pos2(column.left(), cover.bottom() + 18.0), column.max);
+    let words = Rect::from_min_max(pos2(column.left(), cover.bottom() + 14.0), column.max);
     let mut text = ui.new_child(
         UiBuilder::new()
             .max_rect(words)
@@ -547,7 +551,7 @@ fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
     text.add(
         egui::Label::new(
             egui::RichText::new(&now.title)
-                .font(theme::semibold(22.0))
+                .font(theme::semibold((side * 0.064).clamp(22.0, 38.0)))
                 .color(Color32::WHITE),
         )
         .truncate(),
@@ -560,6 +564,10 @@ fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
         )
         .truncate(),
     );
+}
+
+fn fullscreen_cover_side(room: egui::Vec2) -> f32 {
+    (room.x * 0.40).min(room.y * 0.78).clamp(0.0, 760.0)
 }
 
 fn fullscreen_content_width(viewport_width: f32) -> f32 {
@@ -780,7 +788,7 @@ fn track_heading(app: &mut App, ui: &mut egui::Ui) {
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(&now.title)
-                            .font(theme::semibold(22.0))
+                            .font(theme::semibold((side * 0.064).clamp(22.0, 38.0)))
                             .color(Color32::WHITE),
                     )
                     .truncate(),
@@ -873,11 +881,9 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
     let following = app.lyrics_following && !manual_scroll;
     let follow = following && app.lyrics_line_shown != Some(active);
     let animation = crate::motion::scroll(ui.ctx(), 0.45);
-    let size = (ui.available_width() * 0.046).clamp(28.0, 42.0);
-    // The line being sung takes the theme's accent, though the view is
-    // always dark, and grows; each line wraps
-    // for its full size all along, so growing can't rewrap its words.
-    // A line takes 300 ms to light up or fade.
+    let width = (ui.available_width() - FULLSCREEN_LYRIC_GUTTER).max(1.0);
+    let size = (width * 0.062).clamp(24.0, 58.0);
+    // The line wraps at its full size so the animation cannot rewrap its words.
     // A moving picture asks more of the quiet lines than a still one.
     let quiet = palette
         .text
@@ -905,8 +911,8 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
             // the last to rise to it.
             let (padding, below) = if lyrics.synced {
                 (
-                    (viewport.height() * SUNG_LINE_AT - size).max(12.0),
-                    viewport.height() * (1.0 - SUNG_LINE_AT),
+                    (viewport.height() * FULLSCREEN_SUNG_LINE_AT - size / 2.0).max(12.0),
+                    viewport.height() * (1.0 - FULLSCREEN_SUNG_LINE_AT),
                 )
             } else {
                 (12.0, 60.0)
@@ -920,7 +926,9 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                     crate::motion::seconds(ui.ctx(), 0.3),
                 );
                 let color = if lyrics.synced {
-                    blend(quiet, app.palette.accent, lit)
+                    let distance = index.abs_diff(active.unwrap_or(0));
+                    let muted = quiet.gamma_multiply(1.0 - 0.055 * distance.min(5) as f32);
+                    blend(muted, Color32::WHITE, lit)
                 } else {
                     palette.text
                 };
@@ -929,7 +937,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 } else {
                     1.0
                 };
-                let wrap = ui.available_width() / SUNG_LINE_GROWTH * grown;
+                let wrap = width / SUNG_LINE_GROWTH * grown;
                 let font = theme::bold(size * grown);
                 // A timed line with no words is the band playing on.
                 let text = if line.text.is_empty() && lyrics.synced {
@@ -949,7 +957,28 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 let response = ui
                     .scope(|ui| {
                         ui.multiply_opacity(edge * edge * (3.0 - 2.0 * edge));
-                        ui.add(egui::Label::new(galley).sense(sense))
+                        let response = ui
+                            .horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                ui.add_space(FULLSCREEN_LYRIC_GUTTER);
+                                ui.add(egui::Label::new(galley).sense(sense))
+                            })
+                            .inner;
+                        if lit > 0.0 {
+                            let marker = Rect::from_center_size(
+                                pos2(
+                                    response.rect.left() - FULLSCREEN_LYRIC_GUTTER / 2.0,
+                                    response.rect.center().y,
+                                ),
+                                vec2(4.0, (response.rect.height() * 0.55).min(38.0)),
+                            );
+                            ui.painter().rect_filled(
+                                marker,
+                                2.0,
+                                app.palette.accent.gamma_multiply(lit),
+                            );
+                        }
+                        response
                     })
                     .inner;
                 let rect = response.rect;
@@ -961,9 +990,9 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                     app.actions.push(Action::FollowLyrics);
                 }
                 if is_active && follow {
-                    show_sung_line(ui, rect, Some(animation));
+                    show_sung_line(ui, rect, FULLSCREEN_SUNG_LINE_AT, Some(animation));
                 }
-                ui.add_space(27.0);
+                ui.add_space(size * 0.51);
             }
             // Words without timing can only be followed by the clock: sit
             // at the part of the text the song is probably at.
@@ -1005,7 +1034,15 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
 
 #[cfg(test)]
 mod tests {
-    use super::{fullscreen_content_width, preferred_backdrop_art};
+    use super::{fullscreen_content_width, fullscreen_cover_side, preferred_backdrop_art};
+
+    #[test]
+    fn fullscreen_cover_scales_with_the_space_beside_lyrics() {
+        assert_eq!(fullscreen_cover_side(egui::vec2(900.0, 400.0)), 312.0);
+        assert_eq!(fullscreen_cover_side(egui::vec2(1000.0, 700.0)), 400.0);
+        assert_eq!(fullscreen_cover_side(egui::vec2(2200.0, 1200.0)), 760.0);
+        assert_eq!(fullscreen_cover_side(egui::vec2(900.0, 0.0)), 0.0);
+    }
 
     #[test]
     fn fullscreen_backdrop_prefers_small_art_with_large_art_as_fallback() {
