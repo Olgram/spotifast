@@ -9134,15 +9134,15 @@ mod tests {
         }
     }
 
-    /// The line being sung sits high in the lyrics, a fifth of the way
-    /// down, in the panel and in full screen, so the lines to come fill
-    /// the view.
+    /// The side panel shows more upcoming lines, while fullscreen keeps
+    /// the sung line near the middle of the screen.
     #[test]
-    fn the_sung_line_sits_high_in_the_lyrics() {
+    fn the_sung_line_follows_each_lyrics_layout() {
         for fullscreen in [false, true] {
             let (ctx, mut app) = accessible_app(&format!("sung-line-{fullscreen}"));
             app.show_lyrics_panel = true;
-            app.lyrics_fullscreen = Some(fullscreen);
+            app.lyrics_fullscreen = fullscreen.then_some(false);
+            app.lyrics_uri = app.now_playing().map(|now| now.uri);
             app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
             app.lyrics_following = true;
             let remote = app.remote.as_mut().unwrap();
@@ -9172,8 +9172,13 @@ mod tests {
                 });
             }
             let centre = centre.expect("the sung line is drawn");
+            let expected = if fullscreen {
+                330.0..450.0
+            } else {
+                60.0..320.0
+            };
             assert!(
-                (60.0..320.0).contains(&centre),
+                expected.contains(&centre),
                 "fullscreen {fullscreen}: the sung line is at {centre} of 800"
             );
             app.backend.shutdown();
@@ -9199,6 +9204,9 @@ mod tests {
         ] {
             let (ctx, mut app) = accessible_app(surface);
             apply_flags(&mut app, None, Some(surface));
+            let remote = app.remote.as_mut().unwrap();
+            remote.state.is_playing = false;
+            remote.state.progress_ms = Some(106_000);
             let mut shapes = Vec::new();
             for frame in 0..30 {
                 let mut output = ctx.run_ui(
