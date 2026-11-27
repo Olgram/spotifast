@@ -91,10 +91,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ),
         );
     }
-    player_bar::show(app, ui);
-    if app.lyrics_fullscreen.is_some() {
+    let lyrics_fullscreen = app.lyrics_fullscreen.is_some();
+    if lyrics_fullscreen {
+        player_bar::end_tint_session(ctx);
         lyrics::fullscreen(app, ui);
     } else {
+        player_bar::show(app, ui);
         if app.settings.sidebar_visible {
             sidebar::show(app, ui);
         }
@@ -114,7 +116,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     dialogs::show(app, ctx);
     update::show(app, ctx);
     widgets::drag_ghost(ctx, &app.palette, app.locale);
-    toasts(app, ctx, theme::PLAYER_BAR_HEIGHT + 16.0);
+    let toast_inset = if lyrics_fullscreen {
+        16.0
+    } else {
+        theme::PLAYER_BAR_HEIGHT + 16.0
+    };
+    toasts(app, ctx, toast_inset);
     caption_buttons(ui, &app.palette, app.locale);
     fastframe_titlebar::resize(ui);
 }

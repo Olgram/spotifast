@@ -858,7 +858,8 @@ choose the shrink button, to return to your previous window size. Full-screen ly
 scroll smoothly and highlight the playing line automatically. Scrolling by
 hand pauses following and **Follow** resumes it. On wide screens, large
 album art sits beside the lyrics against a backdrop drawn from the cover.
-The current line stays near the middle of the lyrics pane, with a white
+Playback and seeking controls sit below the artwork in full screen. The
+current line stays near the middle of the lyrics pane, with a white
 highlight and an accent bar. Songs without lyrics show their cover in the
 middle of the screen.
 

@@ -102,6 +102,24 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.actions.push(Action::SetLyricsFullscreen(true));
                 }
+                if app.now_playing().is_some()
+                    && ui.max_rect().width() >= COVER_BESIDE_MIN_WIDTH - 96.0
+                    && theme::icon_button(
+                        ui,
+                        Icon::ListVideo,
+                        18.0,
+                        if app.show_queue_panel {
+                            palette.accent
+                        } else {
+                            palette.secondary
+                        },
+                        palette.text,
+                        &gettext(app.locale, "Queue"),
+                    )
+                    .clicked()
+                {
+                    app.actions.push(Action::ToggleQueuePanel);
+                }
                 let loaded = matches!(&app.lyrics, Loadable::Loaded(Some(_)));
                 if loaded
                     && !app.lyrics_following
@@ -347,9 +365,20 @@ pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {
                 pos2(rect.center().x + width / 2.0, rect.bottom()),
             );
             let mut content = ui.new_child(UiBuilder::new().max_rect(region));
-            fullscreen_header(app, &mut content);
+            fullscreen_header(app, &mut content, false);
             content.add_space(20.0);
             track_heading(app, &mut content);
+            if let Some(now) = app.now_playing() {
+                let (controls, _) =
+                    content.allocate_exact_size(vec2(width, TRANSPORT_HEIGHT), Sense::hover());
+                super::player_bar::transport(
+                    app,
+                    &mut content,
+                    Some(&now),
+                    controls,
+                    theme::Palette::dark(),
+                );
+            }
             content.add_space(16.0);
             fullscreen_contents(app, &mut content);
         });
@@ -361,6 +390,8 @@ const LYRICS_BESIDE_WIDTH: f32 = 920.0;
 /// The narrowest window that shows the cover beside the lyrics; narrower
 /// ones keep a single column with a small cover in the heading.
 const COVER_BESIDE_MIN_WIDTH: f32 = 900.0;
+const TRANSPORT_HEIGHT: f32 = 64.0;
+const COVER_CAPTION_HEIGHT: f32 = 90.0 + TRANSPORT_HEIGHT;
 
 /// Full screen with the cover large: beside the lyrics when there are
 /// words to follow, and alone in the middle when there are none, a calm
@@ -371,7 +402,7 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
         pos2(rect.right() - 48.0, rect.bottom() - 40.0),
     );
     let mut header = ui.new_child(UiBuilder::new().max_rect(outer));
-    fullscreen_header(app, &mut header);
+    fullscreen_header(app, &mut header, true);
     let below = Rect::from_min_max(
         pos2(outer.left(), header.min_rect().bottom() + 24.0),
         outer.max,
@@ -407,10 +438,15 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
         if app.show_queue_panel {
             // The cover docks left; the lyrics take the middle that remains.
             let room = lyrics_end - below.left();
-            let side = (room * 0.42).min(below.height() - 90.0).clamp(160.0, 520.0);
+            let side = (room * 0.42)
+                .min(below.height() - COVER_CAPTION_HEIGHT)
+                .clamp(160.0, 520.0);
             let column = Rect::from_min_size(
-                pos2(below.left(), below.center().y - (side + 90.0) / 2.0),
-                vec2(side, side + 90.0),
+                pos2(
+                    below.left(),
+                    below.center().y - (side + COVER_CAPTION_HEIGHT) / 2.0,
+                ),
+                vec2(side, side + COVER_CAPTION_HEIGHT),
             );
             big_cover(app, ui, column, Align::Min);
             let lyrics_avail = lyrics_end - column.right() - gap;
@@ -430,8 +466,8 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
             let lyrics_width = (below.width() - side - gap).min(LYRICS_BESIDE_WIDTH);
             let left = below.center().x - (side + gap + lyrics_width) / 2.0;
             let column = Rect::from_min_size(
-                pos2(left, below.center().y - (side + 90.0) / 2.0),
-                vec2(side, side + 90.0),
+                pos2(left, below.center().y - (side + COVER_CAPTION_HEIGHT) / 2.0),
+                vec2(side, side + COVER_CAPTION_HEIGHT),
             );
             big_cover(app, ui, column, Align::Min);
             let lyrics = Rect::from_min_max(
@@ -449,10 +485,10 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
         // Without the queue the span is the whole room, matching the stock
         // centred cover exactly.
         let min_side = if app.show_queue_panel { 160.0 } else { 200.0 };
-        let side = (span.height() - 140.0)
+        let side = (span.height() - COVER_CAPTION_HEIGHT - 50.0)
             .min(span.width() * 0.5)
             .clamp(min_side, 560.0);
-        let column = Rect::from_center_size(span.center(), vec2(side, side + 90.0));
+        let column = Rect::from_center_size(span.center(), vec2(side, side + COVER_CAPTION_HEIGHT));
         big_cover(app, ui, column, Align::Center);
         // Why there are no words, quietly, under the song, or that they
         // are still being fetched.
@@ -541,7 +577,12 @@ fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
     );
     let art = now.art_url.is_some() || now.art_small.is_some();
     cover_opens_immersive(app, ui, cover, art);
-    let words = Rect::from_min_max(pos2(column.left(), cover.bottom() + 14.0), column.max);
+    let controls = Rect::from_min_size(
+        pos2(column.left(), cover.bottom() + 4.0),
+        vec2(column.width(), TRANSPORT_HEIGHT),
+    );
+    super::player_bar::transport(app, ui, Some(&now), controls, theme::Palette::dark());
+    let words = Rect::from_min_max(pos2(column.left(), controls.bottom() + 10.0), column.max);
     let mut text = ui.new_child(
         UiBuilder::new()
             .max_rect(words)
@@ -567,7 +608,9 @@ fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
 }
 
 fn fullscreen_cover_side(room: egui::Vec2) -> f32 {
-    (room.x * 0.40).min(room.y * 0.78).clamp(0.0, 760.0)
+    (room.x * 0.40)
+        .min((room.y - COVER_CAPTION_HEIGHT).min(room.y * 0.78))
+        .clamp(0.0, 760.0)
 }
 
 fn fullscreen_content_width(viewport_width: f32) -> f32 {
@@ -729,7 +772,7 @@ fn cover_uv(view: egui::Vec2, image: egui::Vec2) -> Rect {
     Rect::from_center_size(pos2(0.5, 0.5), size)
 }
 
-fn fullscreen_header(app: &mut App, ui: &mut egui::Ui) {
+fn fullscreen_header(app: &mut App, ui: &mut egui::Ui, has_queue_column: bool) {
     let palette = theme::Palette::dark();
     ui.horizontal(|ui| {
         theme::text(
@@ -750,6 +793,23 @@ fn fullscreen_header(app: &mut App, ui: &mut egui::Ui) {
             .clicked()
             {
                 app.actions.push(Action::SetLyricsFullscreen(false));
+            }
+            if has_queue_column
+                && theme::icon_button(
+                    ui,
+                    Icon::ListVideo,
+                    18.0,
+                    if app.show_queue_panel {
+                        palette.accent
+                    } else {
+                        palette.secondary
+                    },
+                    palette.text,
+                    &gettext(app.locale, "Queue"),
+                )
+                .clicked()
+            {
+                app.actions.push(Action::ToggleQueuePanel);
             }
             let loaded = matches!(&app.lyrics, Loadable::Loaded(Some(_)));
             if loaded
@@ -1038,7 +1098,7 @@ mod tests {
 
     #[test]
     fn fullscreen_cover_scales_with_the_space_beside_lyrics() {
-        assert_eq!(fullscreen_cover_side(egui::vec2(900.0, 400.0)), 312.0);
+        assert_eq!(fullscreen_cover_side(egui::vec2(900.0, 400.0)), 246.0);
         assert_eq!(fullscreen_cover_side(egui::vec2(1000.0, 700.0)), 400.0);
         assert_eq!(fullscreen_cover_side(egui::vec2(2200.0, 1200.0)), 760.0);
         assert_eq!(fullscreen_cover_side(egui::vec2(900.0, 0.0)), 0.0);

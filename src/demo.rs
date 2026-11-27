@@ -5481,15 +5481,29 @@ mod tests {
         assert!(app.lyrics_fullscreen.is_some());
         assert!(!app.milkdrop_behind_lyrics(), "off, on, off");
 
-        // The bar's button is a control: it leaves and comes back, and the
-        // backdrop stays out of it.
-        let button = egui::pos2(1280.0 - 16.0 - 15.0, 800.0 - 45.0);
-        run(&ctx, &mut app, vec![egui::Event::PointerMoved(button)]);
-        run(&ctx, &mut app, pointer_click(button, Primary));
+        // The fullscreen header's exit button leaves without changing
+        // the backdrop. The regular player bar can then reopen fullscreen.
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let exit = accessible_node(
+            &tree,
+            "Leave full screen (Esc)",
+            egui::accesskit::Role::Button,
+        );
+        run(
+            &ctx,
+            &mut app,
+            vec![accessible_action(
+                exit,
+                egui::accesskit::Action::Click,
+                None,
+            )],
+        );
         assert!(app.lyrics_fullscreen.is_none(), "the button leaves");
         assert!(!app.settings.lyrics_milkdrop);
         run(&ctx, &mut app, Vec::new());
         run(&ctx, &mut app, Vec::new());
+        let button = egui::pos2(1280.0 - 16.0 - 15.0, 800.0 - 45.0);
+        run(&ctx, &mut app, vec![egui::Event::PointerMoved(button)]);
         run(&ctx, &mut app, pointer_click(button, Primary));
         assert!(app.lyrics_fullscreen.is_some(), "and enters");
         assert!(!app.settings.lyrics_milkdrop);
@@ -9183,6 +9197,36 @@ mod tests {
             );
             app.backend.shutdown();
         }
+    }
+
+    #[test]
+    fn fullscreen_lyrics_move_playback_controls_out_of_the_player_bar() {
+        use egui::accesskit::Role;
+
+        let (ctx, mut app) = accessible_app("fullscreen-lyrics-controls");
+        let regular = accessible_frame(&ctx, &mut app, vec![]);
+        accessible_node(&regular, "Connect to a device", Role::Button);
+
+        app.lyrics_fullscreen = Some(false);
+        app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
+        let fullscreen = accessible_frame(&ctx, &mut app, vec![]);
+        let seek = accessible_node(&fullscreen, "Playback position (%)", Role::Slider);
+        accessible_node(&fullscreen, "Pause", Role::Button);
+        accessible_node(&fullscreen, "Queue", Role::Button);
+        assert!(
+            !fullscreen
+                .nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some("Connect to a device"))
+        );
+        let bounds = fullscreen
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == seek)
+            .and_then(|(_, node)| node.bounds())
+            .expect("seek slider bounds");
+        assert!(bounds.x1 < 640.0 && bounds.y1 < 760.0, "{bounds:?}");
+        app.backend.shutdown();
     }
 
     /// Full screen puts the cover and the lyrics side by side as one centred
