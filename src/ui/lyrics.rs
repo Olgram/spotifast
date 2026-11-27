@@ -788,7 +788,7 @@ fn track_heading(app: &mut App, ui: &mut egui::Ui) {
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(&now.title)
-                            .font(theme::semibold((side * 0.064).clamp(22.0, 38.0)))
+                            .font(theme::semibold(22.0))
                             .color(Color32::WHITE),
                     )
                     .truncate(),
